@@ -24,7 +24,21 @@ public class BusinessConfiguration : IEntityTypeConfiguration<Business>
             .WithOne(u => u.OwnedBusiness)
             .HasForeignKey<Business>(b => b.OwnerId)
             .OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(b => b.Name)
+            .HasMethod("gin")
+            .HasOperators("gin_trgm_ops");
 
-        builder.HasIndex(b => b.City); // برای جستجوی روز ۱۳
+        builder.HasIndex(b => b.City)
+            .HasMethod("gin")
+            .HasOperators("gin_trgm_ops");
+
+        builder.HasIndex(b => b.Address)
+            .HasMethod("gin")
+            .HasOperators("gin_trgm_ops");
+
+        builder.HasIndex(b => b.Description)
+            .HasMethod("gin")
+            .HasOperators("gin_trgm_ops");
+      
     }
 }
