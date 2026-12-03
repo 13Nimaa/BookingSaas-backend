@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Application.Dtos.Service;
+using Application.Interfaces;
 using Domain.Entities;
 using Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -13,9 +14,11 @@ namespace BookingSaas_backend.Controllers;
 public class ServiceController : ControllerBase
 {
     private readonly AppDbContext _dbContext;
-    public ServiceController(AppDbContext dbContext)
+    private readonly IBusinessReadCache _cache;
+    public ServiceController(AppDbContext dbContext, IBusinessReadCache cache)
     {
         _dbContext = dbContext;
+        _cache = cache;
     }
 
     // Admin can manage any business; BusinessOwner only their own.
@@ -41,6 +44,7 @@ public class ServiceController : ControllerBase
         };
         _dbContext.Services.Add(service);
         await _dbContext.SaveChangesAsync();
+        await _cache.InvalidateAsync(businessId);
         var result = new ServiceDto(service.Id, service.Title, service.Price, service.DurationMinutes, service.BusinessId);
 
         return CreatedAtAction(nameof(GetById), new { businessId, serviceId = service.Id }, result);
@@ -50,8 +54,15 @@ public class ServiceController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<List<ServiceDto>>> GetAll(int businessId)
     {
+        var cancellationToken = HttpContext.RequestAborted;
+        var expiresAt = DateTimeOffset.UtcNow.AddSeconds(300);
+        var cached = await _cache.ReadAsync<List<ServiceDto>>(businessId, "services", cancellationToken);
+        if (cached.Value is not null)
+            return Ok(cached.Value);
+
         var services = await _dbContext.Services.Where(b => b.BusinessId == businessId).Select(s => new ServiceDto(s.Id, s.Title, s.Price, s.DurationMinutes, s.BusinessId)).ToListAsync();
 
+        await _cache.WriteAsync(cached, services, expiresAt, cancellationToken);
         return Ok(services);
     }
 
@@ -99,6 +110,7 @@ public class ServiceController : ControllerBase
         service.DurationMinutes = dto.DurationMinutes;
 
         await _dbContext.SaveChangesAsync();
+        await _cache.InvalidateAsync(businessId);
 
         var result = new ServiceDto(service.Id, service.Title, service.Price, service.DurationMinutes, service.BusinessId);
         return Ok(result);
@@ -123,6 +135,7 @@ public class ServiceController : ControllerBase
 
         _dbContext.Services.Remove(service);
         await _dbContext.SaveChangesAsync();
+        await _cache.InvalidateAsync(businessId);
 
         return Ok(new
         {

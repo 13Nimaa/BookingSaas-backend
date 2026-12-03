@@ -41,13 +41,15 @@ public class BusinessController : ControllerBase
     private readonly IImageUploadService _imageUploadService;
     private readonly IDashboardService _dashboardService;
     private readonly ILogger<BusinessController> _logger;
+    private readonly IBusinessReadCache _cache;
     public BusinessController(AppDbContext dbContext,
      UserManager<ApplicationUser> userManager,
     RoleManager<IdentityRole> roleManager,
         ITokenService tokenService,
         IImageUploadService imageUploadService,
         IDashboardService dashboardService,
-        ILogger<BusinessController> logger)
+        ILogger<BusinessController> logger,
+        IBusinessReadCache cache)
     {
         _dbContext = dbContext;
         _userManager = userManager;
@@ -56,6 +58,7 @@ public class BusinessController : ControllerBase
         _imageUploadService = imageUploadService;
         _dashboardService = dashboardService;
         _logger = logger;
+        _cache = cache;
 
     }
 
@@ -79,6 +82,7 @@ public class BusinessController : ControllerBase
 
         _dbContext.Businesses.Add(business);
         await _dbContext.SaveChangesAsync();
+        await _cache.InvalidateAsync(business.Id);
 
         return CreatedAtAction(
             nameof(GetById),
@@ -149,6 +153,14 @@ public class BusinessController : ControllerBase
         [FromQuery] DateOnly? hoursFrom = null,
         [FromQuery] DateOnly? hoursTo = null)
     {
+        var cancellationToken = HttpContext.RequestAborted;
+        var expiresAt = DateTimeOffset.UtcNow.AddSeconds(120);
+        var variant = FormattableString.Invariant(
+            $"details:{hoursFrom:yyyy-MM-dd}:{hoursTo:yyyy-MM-dd}");
+        var cached = await _cache.ReadAsync<BusinessDetailsDto>(id, variant, cancellationToken);
+        if (cached.Value is not null)
+            return Ok(cached.Value);
+
         var business = await _dbContext.Businesses
             .AsNoTracking()
             .FirstOrDefaultAsync(b => b.Id == id);
@@ -238,7 +250,7 @@ public class BusinessController : ControllerBase
                 hoursByEmployee.GetValueOrDefault(e.Id, Array.Empty<WorkingHourDto>())))
             .ToList();
 
-        return Ok(new BusinessDetailsDto(
+        var result = new BusinessDetailsDto(
             business.Id,
             business.Name,
             business.City,
@@ -247,7 +259,25 @@ public class BusinessController : ControllerBase
             business.ProfileImageUrl,
             ToGalleryDtos(business.BusinessGallery),
             business.OwnerId,
-            employees));
+            employees);
+
+        if (hoursFrom is null)
+        {
+            var timeZone = ResolveBusinessTimeZone(business.TimeZoneId);
+            var midnight = from.AddDays(1).ToDateTime(TimeOnly.MinValue);
+            // Skip caching across unusual timezone transitions rather than changing the hours contract.
+            if (timeZone.IsInvalidTime(midnight) || timeZone.IsAmbiguousTime(midnight))
+                expiresAt = DateTimeOffset.UtcNow;
+            else
+            {
+                var midnightUtc = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(midnight, timeZone));
+                if (midnightUtc < expiresAt)
+                    expiresAt = midnightUtc;
+            }
+        }
+
+        await _cache.WriteAsync(cached, result, expiresAt, cancellationToken);
+        return Ok(result);
     }
 
     private const int DefaultHoursWindowDays = 30;
@@ -265,15 +295,7 @@ public class BusinessController : ControllerBase
         to = default;
         error = null;
 
-        TimeZoneInfo timeZone;
-        try
-        {
-            timeZone = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
-        }
-        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-        {
-            timeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran");
-        }
+        var timeZone = ResolveBusinessTimeZone(timeZoneId);
 
         var today = DateOnly.FromDateTime(
             TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, timeZone));
@@ -294,6 +316,18 @@ public class BusinessController : ControllerBase
         }
 
         return true;
+    }
+
+    private static TimeZoneInfo ResolveBusinessTimeZone(string timeZoneId)
+    {
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(timeZoneId);
+        }
+        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran");
+        }
     }
 
     [Authorize]
@@ -365,6 +399,7 @@ public class BusinessController : ControllerBase
         business.Description = dto.Description;
 
         await _dbContext.SaveChangesAsync();
+        await _cache.InvalidateAsync(business.Id);
 
         return Ok(new
         {
@@ -385,6 +420,7 @@ public class BusinessController : ControllerBase
         _dbContext.Businesses.Remove(business);
 
         await _dbContext.SaveChangesAsync();
+        await _cache.InvalidateAsync(business.Id);
 
         return NoContent();
     }
@@ -430,6 +466,7 @@ public class BusinessController : ControllerBase
         try
         {
             await _dbContext.SaveChangesAsync(cancellationToken);
+            await _cache.InvalidateAsync(business.Id);
         }
         catch
         {
@@ -479,6 +516,7 @@ public class BusinessController : ControllerBase
         business.ProfileImagePublicId = null;
 
         await _dbContext.SaveChangesAsync(cancellationToken);
+        await _cache.InvalidateAsync(business.Id);
 
         try
         {
@@ -571,6 +609,7 @@ public class BusinessController : ControllerBase
 
             business.BusinessGallery.AddRange(uploaded);
             await _dbContext.SaveChangesAsync(cancellationToken);
+            await _cache.InvalidateAsync(business.Id);
         }
         catch
         {
@@ -615,6 +654,7 @@ public class BusinessController : ControllerBase
 
         business.BusinessGallery.Remove(image);
         await _dbContext.SaveChangesAsync(cancellationToken);
+        await _cache.InvalidateAsync(business.Id);
 
         try
         {
@@ -729,6 +769,7 @@ public class BusinessController : ControllerBase
                 addRoleResult.Errors.Select(e => e.Description));
 
         await _dbContext.SaveChangesAsync();
+        await _cache.InvalidateAsync(business.Id);
 
         var roles = await _userManager.GetRolesAsync(user);
 

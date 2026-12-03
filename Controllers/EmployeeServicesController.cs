@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Application.Dtos.Employee;
+using Application.Interfaces;
 using Domain.Entities;
 using Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -15,10 +16,12 @@ namespace BookingSaas_backend.Controllers;
 public class EmployeeServicesController : ControllerBase
 {
     private readonly AppDbContext _dbContext;
+    private readonly IBusinessReadCache _cache;
 
-    public EmployeeServicesController(AppDbContext dbContext)
+    public EmployeeServicesController(AppDbContext dbContext, IBusinessReadCache cache)
     {
         _dbContext = dbContext;
+        _cache = cache;
     }
 
     [HttpGet]
@@ -114,6 +117,8 @@ public class EmployeeServicesController : ControllerBase
             return Conflict("این خدمت قبلاً به این کارمند اختصاص داده شده است.");
         }
 
+        await _cache.InvalidateAsync(employee.BusinessId);
+
         return CreatedAtAction(
             nameof(GetAssignedServices),
             new { employeeId },
@@ -159,6 +164,7 @@ public class EmployeeServicesController : ControllerBase
             assignment.DurationMinutesOverride = dto.DurationMinutesOverride;
 
         await _dbContext.SaveChangesAsync();
+        await _cache.InvalidateAsync(employee.BusinessId);
 
         return Ok(ToDto(assignment));
     }
@@ -200,6 +206,7 @@ public class EmployeeServicesController : ControllerBase
 
         _dbContext.EmployeeServices.Remove(assignment);
         await _dbContext.SaveChangesAsync();
+        await _cache.InvalidateAsync(employee.BusinessId);
 
         return Ok(new
         {

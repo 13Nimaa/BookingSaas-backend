@@ -31,6 +31,15 @@ builder.Services.Configure<CloudinarySettings>(
     builder.Configuration.GetSection("Cloudinary"));
 builder.Services.Configure<BookingSettings>(
     builder.Configuration.GetSection(BookingSettings.SectionName));
+builder.Services.AddOptions<RedisCacheSettings>()
+    .Bind(builder.Configuration.GetSection(RedisCacheSettings.SectionName))
+    .Validate(settings => !settings.Enabled ||
+        !string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("Redis")),
+        "Set ConnectionStrings:Redis when RedisCache:Enabled is true.")
+    .Validate(settings => !string.IsNullOrWhiteSpace(settings.KeyPrefix),
+        "RedisCache:KeyPrefix must not be empty.")
+    .ValidateOnStart();
+builder.Services.AddSingleton<IBusinessReadCache, RedisBusinessReadCache>();
 // ---------- DbContext (Postgres) ----------
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));

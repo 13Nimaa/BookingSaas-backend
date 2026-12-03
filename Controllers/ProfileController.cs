@@ -1,6 +1,7 @@
 
 using System.Security.Claims;
 using Application.Dtos.Profile;
+using Application.Interfaces;
 using BookingSaas_backend.Application.Interfaces;
 using Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
@@ -30,15 +31,18 @@ public class ProfileController : ControllerBase
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IImageUploadService _imageUploadService;
     private readonly ILogger<ProfileController> _logger;
+    private readonly IBusinessReadCache _cache;
 
     public ProfileController(
         UserManager<ApplicationUser> userManager,
         IImageUploadService imageUploadService,
-        ILogger<ProfileController> logger)
+        ILogger<ProfileController> logger,
+        IBusinessReadCache cache)
     {
         _userManager = userManager;
         _imageUploadService = imageUploadService;
         _logger = logger;
+        _cache = cache;
     }
 
     [HttpGet]
@@ -107,6 +111,7 @@ public class ProfileController : ControllerBase
                 updateResult.Errors.Select(e => e.Description));
         }
 
+        await InvalidateEmployeeBusinessAsync(user);
         return Ok(await MapProfileAsync(user));
     }
 
@@ -131,7 +136,9 @@ public class ProfileController : ControllerBase
         if (!AllowedContentTypes.Contains(file.ContentType))
             return BadRequest("فرمت تصویر باید JPG، PNG یا WebP باشد.");
 
-        var user = await _userManager.FindByIdAsync(userId);
+        var user = await _userManager.Users
+            .Include(u => u.EmployeeProfile)
+            .FirstOrDefaultAsync(u => u.Id == userId);
 
         if (user is null)
             return NotFound("کاربر پیدا نشد.");
@@ -158,6 +165,8 @@ public class ProfileController : ControllerBase
                 updateResult.Errors.Select(e => e.Description));
         }
 
+        await InvalidateEmployeeBusinessAsync(user);
+
         if (!string.IsNullOrWhiteSpace(oldPublicId))
         {
             await TryDeleteUploadedImageAsync(
@@ -181,7 +190,9 @@ public class ProfileController : ControllerBase
         if (string.IsNullOrEmpty(userId))
             return Unauthorized();
 
-        var user = await _userManager.FindByIdAsync(userId);
+        var user = await _userManager.Users
+            .Include(u => u.EmployeeProfile)
+            .FirstOrDefaultAsync(u => u.Id == userId);
 
         if (user is null)
             return NotFound("کاربر پیدا نشد.");
@@ -201,6 +212,8 @@ public class ProfileController : ControllerBase
             return BadRequest(
                 updateResult.Errors.Select(e => e.Description));
         }
+
+        await InvalidateEmployeeBusinessAsync(user);
 
         try
         {
@@ -226,6 +239,11 @@ public class ProfileController : ControllerBase
             message = "تصویر پروفایل با موفقیت حذف شد."
         });
     }
+
+    private Task InvalidateEmployeeBusinessAsync(ApplicationUser user) =>
+        user.EmployeeProfile is { } employee
+            ? _cache.InvalidateAsync(employee.BusinessId)
+            : Task.CompletedTask;
 
     private async Task<UserProfileDto> MapProfileAsync(
         ApplicationUser user)

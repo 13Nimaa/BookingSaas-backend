@@ -37,6 +37,9 @@
 - Enum says `Staff`; Identity uses `Employee` / `BusinessOwner`. Treat enum as legacy/unused until cleaned up.
 
 ### DI registered services (`Program.cs`)
+
+Optional public-read Redis cache: `IBusinessReadCache` / singleton `RedisBusinessReadCache`; disabled by default. Caches business detail DTOs (120 seconds, implicit dates capped at local midnight) and service lists (300 seconds). Source mutations invalidate per-business generations after commit. Configuration and operational notes: `Redis-Cache.md`.
+
 | Interface | Implementation | Notes |
 |-----------|----------------|-------|
 | `ITokenService` | `TokenService` | Registered |

@@ -29,6 +29,8 @@
 
 ## Request Model
 
+- Optional Redis public-read cache: `IBusinessReadCache` / `RedisBusinessReadCache`, registered as a singleton. Cache DTOs only; Redis is never authoritative for booking decisions. Per-business random generation keys invalidate all variants after committed writes. Entries have absolute TTLs and failures bypass Redis. No local cache layer.
+
 - Controllers accept DTOs and return API results; keep business logic in services when a service already exists for that domain.
 - Authorization is enforced on the backend (roles / ownership). Frontend role checks are UX only.
 - Phone number is the login identity (`UserName = PhoneNumber`).

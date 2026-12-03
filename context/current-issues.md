@@ -59,5 +59,7 @@ Tracked findings that should not be silently “fixed” during unrelated work. 
 
 ## Test / infra
 
+- Redis public-read caching (2026-12-03): implementation builds, but live Redis checks and PostgreSQL integration verification are outstanding because Docker is unavailable in the implementation environment. Failed cache invalidation permits bounded stale reads until the original 120/300-second expiry; no strict cross-store consistency is claimed. See `Redis-Cache.md`.
+
 - BusinessController depends on `IImageUploadService`; tests stub Cloudinary via `FakeImageUploadService` in the auth fixture.
 - Integration tests require Docker Desktop (Testcontainers). A running API process locking `bin/Debug` can block rebuilds.

@@ -188,13 +188,15 @@ public sealed class AuthFixture : IAsyncLifetime
                 builder.UseSetting("Jwt:Key", "test-only-signing-key-at-least-32-characters-long");
                 builder.UseSetting("Jwt:Issuer", "BookingSaas.Tests");
                 builder.UseSetting("Jwt:Audience", "BookingSaas.Tests");
+                builder.UseSetting("RedisCache:Enabled", "false");
                 builder.ConfigureAppConfiguration((_, configuration) =>
                 {
                     configuration.AddInMemoryCollection(new Dictionary<string, string?>
                     {
                         ["Jwt:Key"] = "test-only-signing-key-at-least-32-characters-long",
                         ["Jwt:Issuer"] = "BookingSaaS.Tests",
-                        ["Jwt:Audience"] = "BookingSaaS.Tests"
+                        ["Jwt:Audience"] = "BookingSaaS.Tests",
+                        ["RedisCache:Enabled"] = "false"
                     });
                 });
                 builder.ConfigureServices(services =>

@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Application.Dtos.Employee;
+using Application.Interfaces;
 using Domain.Entities;
 using Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -16,15 +17,18 @@ public class EmployeeController : ControllerBase
     private readonly AppDbContext _dbContext;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly RoleManager<IdentityRole> _roleManager;
+    private readonly IBusinessReadCache _cache;
 
     public EmployeeController(
         AppDbContext dbContext,
         UserManager<ApplicationUser> userManager,
-        RoleManager<IdentityRole> roleManager)
+        RoleManager<IdentityRole> roleManager,
+        IBusinessReadCache cache)
     {
         _dbContext = dbContext;
         _userManager = userManager;
         _roleManager = roleManager;
+        _cache = cache;
     }
 
     [Authorize(Roles = "BusinessOwner")]
@@ -143,6 +147,7 @@ public class EmployeeController : ControllerBase
             }
 
             await transaction.CommitAsync();
+            await _cache.InvalidateAsync(businessId);
 
             var result = new EmployeeDto(
                 employee.Id,
@@ -206,6 +211,7 @@ public class EmployeeController : ControllerBase
             }
 
             await transaction.CommitAsync();
+            await _cache.InvalidateAsync(businessId);
         }
         catch
         {

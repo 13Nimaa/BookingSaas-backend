@@ -1,7 +1,18 @@
 # Backend progress
 
-**Last updated:** 2026-11-10  
-**Current task:** CORS — allow Netlify frontend origin  
+## Redis public reads (2026-12-03)
+
+- Scope: public business details (120-second TTL) and service lists (300-second TTL).
+- Added optional Redis adapter, per-business random generation invalidation, environment/version prefixes, fail-open behavior, and disabled-by-default configuration.
+- Public endpoints cache existing DTOs; detail expiry is capped at business-local midnight when hoursFrom is omitted. Redis applies absolute expiration atomically.
+- Invalidation wired after commits for business/media, services, employees, assignments/overrides, hours, and employee profile/name/avatar changes. No database migrations required.
+- Existing integration fixture explicitly disables Redis; no new tests added per repository instructions.
+- API build passes with existing Microsoft.OpenApi NU1903 warning. The 31 business integration checks failed at shared fixture setup (`DockerUnavailableException`), before API assertions. Live Redis verification remains outstanding.
+- Setup and operational verification: `context/Redis-Cache.md`. Enable with `RedisCache__Enabled=true` and `ConnectionStrings__Redis` supplied externally.
+
+
+**Last updated:** 2026-12-03
+**Current task:** Redis public reads implemented; live verification pending infrastructure
 **Prior:** Docker deploy image — **Complete**  
 **Docs:** Agent context suite added (`AGENTS.md`, overview, architecture, standards, workflow, issues)
 

@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Application.Dtos.WorkingHour;
+using Application.Interfaces;
 using Domain.Entities;
 using Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authorization;
@@ -14,10 +15,12 @@ namespace BookingSaas_backend.Controllers;
 public class WorkingHourController : ControllerBase
 {
     private readonly AppDbContext _dbContext;
+    private readonly IBusinessReadCache _cache;
 
-    public WorkingHourController(AppDbContext dbContext)
+    public WorkingHourController(AppDbContext dbContext, IBusinessReadCache cache)
     {
         _dbContext = dbContext;
+        _cache = cache;
     }
 
     // An employee manages their own working hours; a business owner manages
@@ -71,6 +74,7 @@ public class WorkingHourController : ControllerBase
 
         _dbContext.WorkingHours.Add(workingHour);
         await _dbContext.SaveChangesAsync();
+        await _cache.InvalidateAsync(businessId);
 
         var result = new WorkingHourDto(
             workingHour.Id,
@@ -166,6 +170,7 @@ public class WorkingHourController : ControllerBase
         workingHour.EndTime = dto.EndTime;
 
         await _dbContext.SaveChangesAsync();
+        await _cache.InvalidateAsync(businessId);
 
         var result = new WorkingHourDto(
             workingHour.Id,
@@ -207,6 +212,7 @@ public class WorkingHourController : ControllerBase
         _dbContext.WorkingHours.Remove(workingHour);
 
         await _dbContext.SaveChangesAsync();
+        await _cache.InvalidateAsync(businessId);
 
         return Ok(new
         {
